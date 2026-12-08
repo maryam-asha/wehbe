@@ -1,0 +1,230 @@
+/* WEHBE AUTO SERVICES · 3D parts explorer
+   Uses the site palette: navy #10233F, red #D62836, slate #5B6B80, lines #D9DEE5. */
+.wbx{--navy:#10233F;--red:#D62836;--red-d:#B81F2C;--ink:#18212F;--slate:#5B6B80;--line:#D9DEE5;--mist:#F4F6F8;
+  --glass:rgba(12,26,48,.74);--mono:'JetBrains Mono',ui-monospace,monospace;--bar:64px;--gut:clamp(20px,4vw,56px);
+  position:relative;font-family:Archivo,'Helvetica Neue',Arial,sans-serif;color:var(--ink)}
+.wbx *,.wbx *::before,.wbx *::after{box-sizing:border-box}
+.wbx svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* ---------- stage ---------- */
+.wbx-stage{position:relative;height:max(540px,100svh);overflow:hidden;isolation:isolate;
+  background:
+    radial-gradient(70% 46% at 50% 76%,rgba(255,255,255,.9) 0%,rgba(255,255,255,0) 70%),
+    linear-gradient(180deg,#0E1F38 0%,#1B3150 30%,#7D8DA3 56%,#D3DAE3 70%,#EEF1F5 100%)}
+.wbx-stage::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:1;
+  background:radial-gradient(120% 90% at 50% 60%,transparent 55%,rgba(8,18,34,.28) 100%)}
+.wbx-gl{position:absolute;inset:0;z-index:0}
+.wbx-canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline:none;opacity:0;transition:opacity .9s ease}
+.wbx.is-ready .wbx-canvas{opacity:1}
+.wbx-canvas.is-dragging{cursor:grabbing}
+.wbx-canvas:focus-visible{box-shadow:inset 0 0 0 3px var(--red)}
+
+/* ---------- brand bar (the page has no site header: the explorer is full screen) ---------- */
+.wbx-bar{position:absolute;z-index:6;left:0;right:0;top:0;height:var(--bar);padding:0 var(--gut);display:flex;align-items:center;justify-content:space-between;
+  background:linear-gradient(180deg,rgba(8,18,34,.55),rgba(8,18,34,0));pointer-events:none}
+.wbx-bar>*{pointer-events:auto}
+.wbx-brand{display:flex;align-items:center;gap:10px;color:#FFFFFF;text-decoration:none}
+.wbx .wbx-brand svg{width:36px;height:26px}
+.wbx-brand span{display:flex;flex-direction:column;line-height:1}
+.wbx-brand b{font-weight:800;font-stretch:112%;font-size:19px;letter-spacing:.05em}
+.wbx-brand small{margin-top:3px;font-weight:600;font-size:7.5px;letter-spacing:.34em}
+.wbx-back{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border:1px solid rgba(255,255,255,.3);color:#FFFFFF;
+  font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-decoration:none;transition:background-color .2s,border-color .2s}
+.wbx-back svg{width:14px;height:14px;stroke-width:2}
+.wbx-back:hover{background:var(--red);border-color:var(--red)}
+.wbx-brand:focus-visible,.wbx-back:focus-visible{outline:2px solid #FFFFFF;outline-offset:3px}
+
+/* ---------- left column: heading + category list ---------- */
+.wbx-side{position:absolute;z-index:3;left:var(--gut);top:calc(var(--bar) + clamp(8px,2vh,24px));bottom:clamp(20px,4vh,40px);width:300px;
+  display:flex;flex-direction:column;gap:24px;pointer-events:none}
+.wbx-side>*{pointer-events:auto}
+.wbx-kicker{display:flex;align-items:center;gap:10px;margin:0;font-family:var(--mono);font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#A9B6C8}
+.wbx-kicker::before{content:"";width:8px;height:8px;background:var(--red)}
+.wbx-title{margin:14px 0 10px;font-weight:800;font-stretch:68%;text-transform:uppercase;font-size:clamp(44px,4.6vw,68px);line-height:.9;color:#FFFFFF;letter-spacing:.005em}
+.wbx-lede{margin:0;max-width:26em;font-size:15px;line-height:1.55;color:#C9D3E0}
+
+.wbx-cats{min-height:0;display:flex;flex-direction:column;background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:3px solid var(--red)}
+.wbx-cats-h{margin:0;padding:14px 16px 8px;font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#A9B6C8}
+.wbx-cats ul{list-style:none;margin:0;padding:0 0 6px;overflow:auto;scrollbar-width:thin}
+.wbx-cat{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:35px;padding:0 16px;border:0;background:transparent;
+  color:#E4EAF2;font:inherit;font-size:14px;font-weight:500;text-align:left;text-decoration:none;cursor:pointer;transition:background-color .15s,color .15s}
+.wbx-cat i{width:8px;height:8px;flex:none;border:1.5px solid rgba(255,255,255,.35);transition:background-color .15s,border-color .15s}
+.wbx-cat:hover,.wbx-cat:focus-visible{background:rgba(255,255,255,.08);color:#FFFFFF}
+.wbx-cat[aria-pressed="true"]{background:#FFFFFF;color:var(--navy);font-weight:700}
+.wbx-cat[aria-pressed="true"] i{background:var(--red);border-color:var(--red)}
+.wbx-cat.is-also i{border-color:var(--red)}
+.wbx-cat:focus-visible{outline:2px solid var(--red);outline-offset:-2px}
+
+/* ---------- dock: CTA, modes, tools ---------- */
+.wbx-dock{position:absolute;z-index:4;left:50%;bottom:clamp(20px,4vh,40px);transform:translateX(-50%);display:flex;align-items:center;gap:10px}
+.wbx-cta{display:inline-flex;align-items:center;gap:12px;min-height:56px;padding:0 26px;border:0;background:var(--red);color:#FFFFFF;cursor:pointer;
+  font:inherit;font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;box-shadow:0 12px 30px rgba(214,40,54,.35);transition:background-color .2s,transform .2s}
+.wbx-cta svg{width:16px;height:16px;stroke-width:2}
+.wbx-cta:hover{background:var(--red-d);transform:translateY(-1px)}
+.wbx-modes,.wbx-tools{display:flex;background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);padding:4px;gap:2px}
+.wbx-mode{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:0;background:transparent;color:#C9D3E0;cursor:pointer;font:inherit;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;transition:background-color .2s,color .2s}
+.wbx-mode:hover{color:#FFFFFF;background:rgba(255,255,255,.08)}
+.wbx-mode[aria-checked="true"]{background:#FFFFFF;color:var(--navy)}
+.wbx-mode[aria-checked="true"] svg{color:var(--red)}
+.wbx-tool{width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;color:#C9D3E0;cursor:pointer;transition:background-color .2s,color .2s}
+.wbx-tool:hover{background:rgba(255,255,255,.1);color:#FFFFFF}
+.wbx-mode:focus-visible,.wbx-tool:focus-visible,.wbx-cta:focus-visible{outline:2px solid #FFFFFF;outline-offset:2px}
+.wbx.is-intro .wbx-modes,.wbx.is-intro .wbx-tools{display:none}
+.wbx.is-exploring .wbx-cta{display:none}
+.wbx.is-fallback .wbx-dock,.wbx.is-fallback .wbx-hint{display:none}
+.wbx-dock{opacity:0;transition:opacity .6s ease .2s}
+.wbx.is-ready .wbx-dock,.wbx.is-fallback .wbx-dock{opacity:1}
+
+.wbx-hint{position:absolute;z-index:3;right:clamp(20px,4vw,56px);bottom:clamp(20px,4vh,40px);margin:0;display:flex;flex-direction:column;align-items:flex-end;gap:4px;
+  font-family:var(--mono);font-size:11px;letter-spacing:.06em;color:var(--slate);pointer-events:none}
+
+/* ---------- hover label & toast ---------- */
+.wbx-tip{position:absolute;z-index:6;left:0;top:0;padding:8px 12px;background:var(--navy);color:#FFFFFF;pointer-events:none;opacity:0;transition:opacity .12s;
+  display:flex;flex-direction:column;gap:2px;max-width:280px;border-left:3px solid var(--red);box-shadow:0 8px 24px rgba(8,18,34,.3)}
+.wbx-tip.is-on{opacity:1}
+.wbx-tip b{font-size:14px;font-weight:700}
+.wbx-tip span{font-family:var(--mono);font-size:11px;letter-spacing:.04em;color:#A9B6C8}
+.wbx-toast{position:absolute;z-index:7;left:50%;top:calc(var(--bar) + 8px);transform:translate(-50%,-8px);padding:10px 16px;background:var(--navy);color:#FFFFFF;font-size:14px;
+  opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;white-space:nowrap}
+.wbx-toast.is-on{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- scroll tour: the stage sticks under the site header inside a tall track ---------- */
+.wbx-track{position:relative}
+.wbx.is-scrolly .wbx-stage{position:sticky;top:var(--wbx-top,0px);height:max(480px,calc(100svh - var(--wbx-top,0px)))}
+.wbx.is-scrolly .wbx-canvas{touch-action:pan-y}      /* vertical swipes scroll the page (and the tour) */
+.wbx.is-scrolly .wbx-hint{display:none}
+
+/* ---------- tour caption ---------- */
+.wbx-tour{position:absolute;z-index:5;right:var(--gut);top:calc(var(--bar) + clamp(8px,2vh,24px));width:320px;padding:16px 18px 14px;
+  background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:3px solid var(--red);color:#FFFFFF;
+  opacity:0;transform:translateY(-8px);transition:opacity .4s ease,transform .4s ease}
+.wbx-tour.is-on{opacity:1;transform:none}
+.wbx-tour[hidden]{display:none}
+.wbx-tour-k{display:flex;justify-content:space-between;margin:0;font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#A9B6C8}
+.wbx-tour-n{color:#FFFFFF}
+.wbx-tour-t{margin:10px 0 6px;font-weight:800;font-stretch:72%;text-transform:uppercase;font-size:28px;line-height:.98}
+.wbx-tour-s{margin:0;min-height:2.9em;font-size:14px;line-height:1.45;color:#C9D3E0}
+.wbx-tour-body.is-swap{animation:wbx-swap .45s ease}
+@keyframes wbx-swap{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}
+.wbx-tour-bar{display:block;height:2px;margin:14px 0 10px;background:rgba(255,255,255,.16);overflow:hidden}
+.wbx-tour-bar i{display:block;height:100%;background:var(--red);transform-origin:left;transform:scaleX(0)}
+.wbx-tour-skip{padding:6px 0;border:0;background:none;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer;
+  text-decoration:underline;text-decoration-color:var(--red);text-decoration-thickness:2px;text-underline-offset:5px}
+.wbx-tour-skip:hover{color:#FFD6DA}
+.wbx-tour-skip:focus-visible{outline:2px solid #FFFFFF;outline-offset:3px}
+.wbx-cat.is-tour{background:rgba(214,40,54,.22);color:#FFFFFF}
+.wbx-cat.is-tour i{background:var(--red);border-color:var(--red)}
+
+/* ---------- loader ---------- */
+.wbx-loader{position:absolute;z-index:5;left:50%;top:58%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:12px;transition:opacity .4s}
+.wbx.is-ready .wbx-loader{opacity:0}
+.wbx-loader[hidden],.wbx-panel[hidden],.wbx-tip[hidden]{display:none}
+.wbx-loader-bar{display:block;width:220px;height:3px;background:rgba(16,35,63,.18);overflow:hidden}
+.wbx-loader-bar i{display:block;height:100%;background:var(--red);transform-origin:left;transform:scaleX(.02);transition:transform .35s ease}
+.wbx-loader-txt{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--navy)}
+
+/* ---------- selection panel ---------- */
+.wbx-panel{position:absolute;z-index:5;right:var(--gut);top:calc(var(--bar) + clamp(8px,2vh,24px));width:340px;max-height:calc(100% - var(--bar) - 130px);overflow:auto;
+  background:#FFFFFF;border-top:3px solid var(--red);padding:22px 22px 20px;box-shadow:0 24px 60px rgba(8,18,34,.28);animation:wbx-in .35s ease}
+@keyframes wbx-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.wbx-close{position:absolute;right:8px;top:8px;width:40px;height:40px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--slate);cursor:pointer}
+.wbx-close:hover{color:var(--navy);background:var(--mist)}
+.wbx-p-k{margin:0;font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--slate)}
+.wbx-p-k2{margin-top:18px}
+.wbx-p-name{margin:8px 40px 6px 0;font-weight:800;font-stretch:72%;text-transform:uppercase;font-size:30px;line-height:.98;color:var(--navy)}
+.wbx-p-sub{margin:0 0 14px;font-size:14px;line-height:1.5;color:#3A4656}
+.wbx-p-go{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.wbx-go{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;border:1.5px solid var(--line);color:var(--navy);text-decoration:none;transition:border-color .2s,background-color .2s}
+.wbx-go span{display:flex;flex-direction:column;gap:3px}
+.wbx-go b{font-size:15px}
+.wbx-go small{font-size:12.5px;line-height:1.4;color:var(--slate)}
+.wbx-go svg{width:16px;height:16px;stroke-width:2;color:var(--red);transition:transform .2s}
+.wbx-go:hover{border-color:var(--navy)}
+.wbx-go:hover svg{transform:translateX(3px)}
+.wbx-go.is-primary{border-color:var(--navy)}
+.wbx-go.is-solid{margin-top:16px;background:var(--navy);color:#FFFFFF;min-height:52px}
+.wbx-go.is-solid b{font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+.wbx-go.is-solid svg{color:#FFFFFF}
+.wbx-go.is-solid:hover{background:var(--red)}
+.wbx-more{margin-top:12px;padding:8px 0;border:0;background:none;color:var(--navy);font:inherit;font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.wbx-more:hover{color:var(--red)}
+.wbx-chips{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.wbx-chips button{min-height:34px;padding:0 10px;border:1px solid var(--line);background:var(--mist);color:var(--navy);font:inherit;font-size:13px;cursor:pointer;transition:border-color .15s,background-color .15s}
+.wbx-chips button:hover{border-color:var(--navy);background:#FFFFFF}
+.wbx-close:focus-visible,.wbx-go:focus-visible,.wbx-more:focus-visible,.wbx-chips button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+
+/* ---------- fallback (no WebGL) ---------- */
+.wbx-fallback{position:absolute;right:clamp(20px,4vw,56px);top:clamp(24px,4vh,48px);bottom:clamp(24px,4vh,48px);width:min(520px,calc(100% - 40px));overflow:auto;background:#FFFFFF;padding:24px;border-top:3px solid var(--red)}
+
+/* ---------- below the stage (phones) ---------- */
+.wbx-below:empty{display:none}
+
+@media (min-width:900px) and (max-height:860px){
+  .wbx-lede{display:none}
+  .wbx-title{font-size:clamp(40px,4vw,56px);margin:10px 0 0}
+  .wbx-cat{min-height:32px}
+}
+@media (min-width:900px) and (max-height:760px){
+  .wbx{--bar:56px}
+  .wbx-title{font-size:38px}
+  .wbx.is-exploring .wbx-title{display:none}
+  .wbx-side{gap:14px}
+  .wbx-cat{min-height:29px;font-size:13px}
+  .wbx-cats-h{padding:10px 16px 6px}
+  .wbx-panel{padding:18px 18px 16px}
+  .wbx-p-name{font-size:24px}
+  .wbx-p-k2{margin-top:12px}
+  .wbx-chips button{min-height:30px;font-size:12.5px}
+  .wbx-go.is-solid{margin-top:12px;min-height:46px}
+  .wbx-cta,.wbx-mode,.wbx-tool{min-height:46px}
+  .wbx-tool{height:46px}
+}
+@media (max-width:1180px){
+  .wbx-hint{display:none}
+  .wbx-side{width:260px}
+  .wbx-panel{width:300px}
+  .wbx-mode span{display:none}
+  .wbx-mode{padding:0 14px}
+}
+@media (max-width:899px){
+  .wbx{--bar:56px;--gut:16px}
+  .wbx-side{left:20px;right:20px;top:calc(var(--bar) + 4px);bottom:auto;width:auto}
+  .wbx-back{min-height:36px;padding:0 10px;font-size:11px}
+  .wbx-title{font-size:44px;margin:10px 0 6px}
+  .wbx-lede{font-size:14px;max-width:22em}
+  .wbx-hint{display:none}
+  .wbx-dock{bottom:16px;width:calc(100% - 32px);justify-content:center}
+  .wbx-modes{flex:1;justify-content:space-between}
+  .wbx-mode{flex:1;justify-content:center;padding:0 8px}
+  .wbx-mode span{display:inline;font-size:11px;letter-spacing:.04em}
+  .wbx-mode svg{display:none}
+  .wbx-tools .wbx-tool:not(:last-child){display:none}
+  .wbx.is-exploring .wbx-title,.wbx.is-exploring .wbx-lede{display:none}
+  .wbx-panel{left:0;right:0;top:auto;bottom:0;width:auto;max-height:52%;padding:18px 20px 16px;border-top-width:3px;display:flex;flex-direction:column}
+  .wbx-panel[hidden]{display:none}
+  .wbx-p-name{font-size:24px;margin-top:6px}
+  .wbx-p-sub{margin-bottom:10px;font-size:13px}
+  .wbx-p-k2{display:none}
+  .wbx-chips{order:5;flex-wrap:nowrap;overflow-x:auto;margin:12px -20px 0;padding:0 20px 2px;scrollbar-width:none}
+  .wbx-chips li{flex:none}
+  .wbx-go{padding:10px 12px}
+  .wbx-go.is-solid{margin-top:2px;min-height:48px}
+  .wbx-go small{display:none}
+  .wbx.has-selection .wbx-dock{opacity:0;pointer-events:none}
+  .wbx-below{background:var(--navy)}
+  .wbx-below .wbx-cats{background:var(--navy);-webkit-backdrop-filter:none;backdrop-filter:none;border-top:0}
+  .wbx-below .wbx-cats-h{padding:16px 20px 8px}
+  .wbx-below .wbx-cats ul{display:flex;gap:8px;overflow-x:auto;padding:0 20px 18px;scroll-snap-type:x proximity}
+  .wbx-below .wbx-cats li{flex:none;scroll-snap-align:start}
+  .wbx-below .wbx-cat{min-height:44px;border:1px solid rgba(255,255,255,.22);white-space:nowrap}
+  .wbx-toast{white-space:normal;width:calc(100% - 40px);text-align:center}
+  .wbx-fallback{left:20px;right:20px;width:auto;top:200px}
+  .wbx-tour{left:16px;right:16px;top:auto;bottom:84px;width:auto;padding:12px 14px 8px}
+  .wbx-tour-t{font-size:22px;margin:6px 0 4px}
+  .wbx-tour-s{font-size:13px;min-height:0}
+  .wbx-tour-bar{margin:10px 0 4px}
+  .wbx.is-touring .wbx-lede{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .wbx *{transition:none!important;animation:none!important}
+}
