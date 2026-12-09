@@ -9,8 +9,9 @@
      but is not selectable (e.g. tyres: not sold in the ten categories).
    - route(slug): the store URL. Change it here if the store routing changes.
 
-   To swap the procedural car for a purchased GLB later, name its nodes with the same
-   component ids and keep this file as is.
+   The photoreal car (model.js) maps its glTF nodes onto these same component ids, so this file
+   works for both the glTF car and the procedural fallback. A different glTF car only needs a new
+   MAP in model.js; the categories and routes here stay as they are.
 */
 (function () {
   'use strict';
@@ -69,6 +70,7 @@
     headlight: { en: 'Headlight', cats: ['body'] },
     taillight: { en: 'Taillight', cats: ['body'] },
     shell: { en: 'Floor pan & firewall', cats: ['body'] },
+    side_skirt: { en: 'Side skirt', cats: ['body'] },
 
     // Engine Parts
     engine_block: { en: 'Engine block', cats: ['engine'] },

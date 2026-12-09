@@ -105,32 +105,41 @@
     };
   }
 
-  /* Studio environment: a grey room with large soft boxes, prefiltered with PMREM. */
+  /* Studio environment: a light cyclorama with large soft boxes, prefiltered with PMREM.
+     The room is bright above and darker below the horizon, which draws the clean horizon line
+     along the flanks that reads as "car in a photo studio". Overhead strips give long highlight
+     lines on the hood and roof, side panels shape the doors, a back panel rims the silhouette. */
   function studioEnvironment(renderer) {
     var scene = new THREE.Scene();
-    var room = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ side: THREE.BackSide, color: 0x7A818A, roughness: 1 }));
-    room.scale.set(30, 14, 30); room.position.y = 6; scene.add(room);
-    var floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ color: 0x3A4048, roughness: 1 }));
-    floor.rotation.x = -Math.PI / 2; floor.position.y = -0.9; scene.add(floor);
-    scene.add(new THREE.AmbientLight(0xFFFFFF, 1.2));
-
-    function box(intensity, w, h, x, y, z, rx, ry) {
-      var m = new THREE.MeshBasicMaterial({ color: 0xFFFFFF }); m.color.setScalar(intensity);
-      var b = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
-      b.position.set(x, y, z); b.rotation.set(rx || 0, ry || 0, 0); scene.add(b); return b;
+    // vertical gradient room: floor 0.06, horizon 0.32, ceiling 0.55 (linear values)
+    var room = new THREE.SphereGeometry(30, 48, 24), col = [], p = room.attributes.position;
+    for (var i = 0; i < p.count; i++) {
+      var y = p.getY(i) / 30, v = y < -0.02 ? 0.05 + 0.05 * (1 + y) : y < 0.12 ? 0.1 + (y + 0.02) / 0.14 * 0.24 : 0.34 + (y - 0.12) * 0.24;
+      col.push(v, v * 1.01, v * 1.04);
     }
-    // overhead strip soft boxes give long highlight lines along the body
-    box(9, 16, 1.6, 0, 12.5, -2.2, Math.PI / 2);
-    box(9, 16, 1.6, 0, 12.5, 2.2, Math.PI / 2);
-    box(5, 10, 5, 0, 12.8, 0, Math.PI / 2);
-    // side and rim panels
-    box(4, 10, 4, -14.5, 5, 0, 0, Math.PI / 2);
-    box(3, 10, 4, 14.5, 5, 0, 0, -Math.PI / 2);
-    box(6, 6, 3, 0, 4, 14.5, 0, Math.PI);
-    box(2.2, 12, 3, 0, 3, -14.5, 0, 0);
+    room.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    scene.add(new THREE.Mesh(room, new THREE.MeshBasicMaterial({ side: THREE.BackSide, vertexColors: true })));
+
+    function box(intensity, w, h, x, y, z, rx, ry, rz, tint) {
+      var m = new THREE.MeshBasicMaterial({ color: tint || 0xFFFFFF, side: THREE.DoubleSide }); m.color.multiplyScalar(intensity);
+      var b = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+      b.position.set(x, y, z); b.rotation.set(rx || 0, ry || 0, rz || 0, 'YXZ'); scene.add(b); return b;
+    }
+    // overhead: one wide diffuser + two long strips along the car (x is the car's length)
+    box(2.6, 12, 5, 0, 13, 0, Math.PI / 2);
+    box(7, 18, 0.7, 0, 12.6, -3.4, Math.PI / 2);
+    box(7, 18, 0.7, 0, 12.6, 3.4, Math.PI / 2);
+    // tall side panels: soft vertical gradients on the doors
+    box(3.2, 16, 5.5, 0, 5.2, -15, 0, 0);
+    box(3.6, 16, 5.5, 0, 5.2, 15, 0, Math.PI);
+    // front and rear: a warm key from the front-right, a cool rim from behind
+    box(3.2, 7, 6, 14, 6, 6, 0, -Math.PI / 2 - 0.4, 0, 0xFFF4E8);
+    box(3.2, 9, 4, -15, 5, -3, 0, Math.PI / 2, 0, 0xE8F0FF);
+    // a thin low strip, picked up by the lower body and the wheels
+    box(2.2, 26, 0.5, 0, 1.4, -14.5, 0, 0);
 
     var pm = new THREE.PMREMGenerator(renderer);
-    var rt = pm.fromScene(scene, 0.035);
+    var rt = pm.fromScene(scene, 0.03);
     pm.dispose();
     scene.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
     return rt.texture;

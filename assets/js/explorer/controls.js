@@ -99,10 +99,11 @@
     el.addEventListener('keydown', onKey);
 
     function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+    function easeOut(t) { return 1 - Math.pow(1 - t, 4); }
     function shortAngle(from, to) { var d = (to - from) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return from + d; }
 
-    /** Animate to a view: { theta, phi, dist, target: Vector3 }, duration in s */
-    api.animateTo = function (v, dur) {
+    /** Animate to a view: { theta, phi, dist, target: Vector3 }, duration in s, curve 'inout' (default) | 'out' */
+    api.animateTo = function (v, dur, curve) {
       vel.theta = vel.phi = 0;
       var from = { theta: st.theta, phi: st.phi, dist: st.dist, target: st.target.clone() };
       var to = {
@@ -111,7 +112,7 @@
         dist: v.dist != null ? Math.max(st.minDist, Math.min(st.maxDist, v.dist)) : st.dist,
         target: v.target ? v.target.clone() : st.target.clone()
       };
-      tween = { from: from, to: to, t: 0, dur: reduced ? 0.01 : (dur || 1.1) };
+      tween = { from: from, to: to, t: 0, dur: reduced ? 0.01 : (dur || 1.1), ease: curve === 'out' ? easeOut : ease };
       stage.invalidate();
     };
     /** follow a view with the normal damping (no tween): used to scrub the camera with the page scroll */
@@ -126,12 +127,20 @@
     api.zoomIn = function () { zoomBy(0.85); };
     api.zoomOut = function () { zoomBy(1.18); };
     api.setLimits = function (minD, maxD) { st.minDist = minD; st.maxDist = maxD; clampAll(); };
+    /** jump to a view at once (no easing), e.g. the start of the intro move */
+    api.jumpTo = function (v) {
+      tween = null; vel.theta = vel.phi = 0;
+      ['theta', 'phi', 'dist'].forEach(function (k) { if (v[k] != null) st[k] = goal[k] = v[k]; });
+      if (v.target) { st.target.copy(v.target); goal.target.copy(v.target); }
+      place(); stage.invalidate();
+    };
+    api.isTweening = function () { return !!tween; };
 
     api.update = function (dt) {
       var moving = false;
       if (tween) {
         tween.t = Math.min(1, tween.t + dt / tween.dur);
-        var k = ease(tween.t), f = tween.from, t = tween.to;
+        var k = tween.ease(tween.t), f = tween.from, t = tween.to;
         st.theta = goal.theta = f.theta + (t.theta - f.theta) * k;
         st.phi = goal.phi = f.phi + (t.phi - f.phi) * k;
         st.dist = goal.dist = f.dist + (t.dist - f.dist) * k;

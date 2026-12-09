@@ -10,6 +10,8 @@
   'use strict';
 
   var MODULES = ['materials', 'geometry', 'body', 'vehicle', 'stage', 'controls', 'modes', 'picking'];
+  // photoreal car: optional. If any of these fails to load or parse, the procedural car is used.
+  var MODEL_FILES = ['three/GLTFLoader.js', 'three/meshopt_decoder.js', '../models/concept-car.glb.js', 'explorer/model.js'];
   var instance = null;
 
   function loadScript(src) {
@@ -38,17 +40,14 @@
     // any deliberate action takes over from the guided tour
     function act(fn) { return function () { stopTour(true); return fn.apply(null, arguments); }; }
     var ui = WBX.ui.create(host, {
-      onExplore: act(function () { explore('transparent'); }),
-      onMode: act(function (m) { explore(m); }),
-      onZoom: act(function (d) { if (!three) return; S.userZoomed = true; d > 0 ? three.controls.zoomIn() : three.controls.zoomOut(); }),
-      onReset: act(function () { reset(); }),
-      onCategory: act(function (slug, force) { if (!S.exploring) explore(null); selectCategory(slug, force); }),
+      // a category from the list: the car turns see-through with that category lit
+      onCategory: act(function (slug, force) { explore('transparent'); selectCategory(slug, true); }),
       onCategoryHover: function (slug) { S.listHover = slug; refreshLook(); },
-      onPart: act(function (id) { selectPart(id, true); }),
+      // a part from the category card: the car comes apart and the camera closes in on that part
+      onPart: act(function (id) { zoomToPart(id); }),
       onPartHover: function (id) { S.hover = id && three ? three.vehicle.byId[id] : null; refreshLook(); },
       onClear: act(function () { clearSelection(); }),
-      onTour: function () { startTour(); },
-      onSkipTour: function () { stopTour(false); reset(); }
+      onSkipTour: function () { stopTour(true); }
     });
     instance = { ui: ui };
     WBX.explorer.current = instance;      // handy for debugging and automated checks
@@ -69,8 +68,20 @@
         WBX.geometry.init(THREE); WBX.body.init(THREE);
         var stage = WBX.stage.create(THREE, ui.gl);
         var mats = WBX.materials.create(THREE);
-        ui.progress(0.72, 'Shaping the body…'); await nextFrame();
+        ui.progress(0.66, 'Shaping the body…'); await nextFrame();
         var vehicle = WBX.vehicle.build(THREE, mats);
+        try {
+          for (var j = 0; j < MODEL_FILES.length; j++) {
+            var f = MODEL_FILES[j];
+            if (!(f === 'explorer/model.js' ? WBX.model : f.indexOf('GLTFLoader') >= 0 ? THREE.GLTFLoader : f.indexOf('meshopt') >= 0 ? window.MeshoptDecoder : WBX.carModelData)) await loadScript(base + f);
+            ui.progress(0.68 + 0.12 * (j + 1) / MODEL_FILES.length, 'Loading the car…');
+          }
+          ui.progress(0.82, 'Fitting the parts…'); await nextFrame();
+          var glb = await WBX.model.load(THREE, WBX.carModelData);
+          WBX.model.apply(THREE, vehicle, mats, glb);
+        } catch (e) {
+          if (window.console) console.warn('[WBX] detailed car unavailable, using the built-in model', e);
+        }
         stage.scene.add(vehicle.root);
         ui.progress(0.9, 'Lighting the studio…'); await nextFrame();
         var modes = WBX.modes.create(THREE, vehicle, stage, { reduced: reduced });
@@ -85,7 +96,7 @@
         ui.ready();
         // opening showcase, unless the visitor came for something specific or prefers less motion
         if (!applyDeepLink()) startTour(true);
-        else if (!S.exploring) frameCamera(reduced ? 0.01 : 2.4, { theta: 0.78 });
+        else if (!S.exploring) frameCamera(reduced ? 0.01 : 2.4, { theta: HERO });
       } catch (err) {
         if (window.console) console.error('[WBX] 3D explorer failed', err);
         ui.fallback('The 3D car couldn’t load here.');
@@ -93,11 +104,14 @@
     })();
 
     /* ---------- camera framing ---------- */
+    // r: framing radius (m) around the target; phi: camera height angle. A low three-quarter view for the
+    // car as a product, a higher one to look into it, and a raised wide one for the parts laid out.
     var VIEW = {
-      complete: { r: 2.3, ty: 0.6, phi: 0.18 },
-      transparent: { r: 2.35, ty: 0.58, phi: 0.34 },
-      exploded: { r: 3.9, ty: 0.85, phi: 0.42, theta: 0.95 }
+      complete: { r: 2.05, ty: 0.52, phi: 0.1 },
+      transparent: { r: 2.1, ty: 0.5, phi: 0.3 },
+      exploded: { r: 3.45, ty: 0.98, phi: 0.34, theta: 0.92 }
     };
+    var HERO = 0.72;                                    // the three-quarter front angle used for the complete car
     function fitDistance(radius) {
       var st = three.stage, cam = st.camera;
       var ch = ui.chrome();
@@ -107,7 +121,7 @@
       var t = Math.tan(cam.fov * Math.PI / 360), H = Math.max(1, st.height);
       var vf = 2 * Math.atan(t * h / H), hf = 2 * Math.atan(t * w / H);
       // the sphere is generous vertically (the car is long and low), not along its length
-      return Math.max(radius / Math.sin(vf / 2) * 0.84, radius / Math.sin(hf / 2) * 1.04);   // + perspective: the near end looks bigger
+      return Math.max(radius / Math.sin(vf / 2) * 0.84, Math.max(radius * 1.12, 2.7) / Math.sin(hf / 2));   // the car is ~4.9 m long: never narrower than that, + perspective
     }
     function updateOffset() {
       if (!three) return;
@@ -178,22 +192,35 @@
       focusOn(list);
       refreshLook();
     }
+    /** exploded view, framed on one part (from the category card); the card stays, with that part marked */
+    function zoomToPart(id) {
+      if (!three) return;
+      var c = three.vehicle.byId[id]; if (!c || !c.selectable) return;
+      var slug = S.sel && S.sel.kind === 'cat' ? S.sel.slug : (S.sel && S.sel.fromCat) || c.cats[0];
+      explore(null);
+      if (S.mode !== 'exploded') { S.mode = 'exploded'; ui.setMode('exploded'); three.modes.set('exploded'); }
+      S.sel = { kind: 'part', id: id, fromCat: slug };
+      ui.setSelection(S.sel);
+      ui.markPart(id);
+      updateOffset();
+      // where the part ends up once the car is apart, and a distance that makes it about a fifth of the view (context stays)
+      var T = three.THREE, end = new T.Vector3().copy(c.center).add(c.explode);
+      var r = c.size && c.size.isVector3 ? c.size.length() / 2 : 0.3;
+      var far = fitDistance(VIEW.exploded.r), d = Math.max(3.2, Math.min(far * 0.7, r * 24));
+      three.controls.setLimits(d * 0.4, far * 1.8);
+      three.controls.animateTo({ target: end, dist: d, phi: Math.max(0.22, Math.min(0.55, three.controls.state.phi)) }, reduced ? 0.01 : 1.5);
+      refreshLook();
+    }
     function clearSelection() {
       S.sel = null; ui.setSelection(null); ui.closePanel(); updateOffset(); refreshLook();
       if (three) frameCamera(0.9, { theta: three.controls.state.theta });
-    }
-    function reset() {
-      S.sel = null; S.hover = null; ui.setSelection(null); ui.closePanel(); ui.hideTip();
-      if (S.mode !== 'complete') { S.mode = 'complete'; ui.setMode('complete'); if (three) three.modes.set('complete'); }
-      if (three) frameCamera(1.2, { theta: 0.78 });
-      refreshLook();
     }
 
     /* ---------- look: glow & dim per component ---------- */
     function refreshLook() {
       if (!three) return;
       var sel = S.sel, selComp = sel && sel.kind === 'part' ? three.vehicle.byId[sel.id] : null;
-      var focusSlug = sel ? (sel.kind === 'cat' ? sel.slug : selComp.cats[0]) : null;
+      var focusSlug = sel ? (sel.kind === 'cat' ? sel.slug : sel.fromCat || selComp.cats[0]) : null;
       var preview = S.listHover;
       three.modes.setLook(function (c) {
         var glow = 0, dim = 0, inCat = focusSlug && c.cats.indexOf(focusSlug) >= 0;
@@ -218,7 +245,7 @@
         else if (c && !c.selectable) { ui.toast(cat.nameOf(c.id) + ' — not part of the parts categories.'); }
         else if (S.sel) clearSelection();
       };
-      // a press alone may be the start of a page scroll on touch: only real moves end the tour
+      // a press alone may be the start of a page scroll on touch: only real moves pause the showcase
       ctl.onInput = function (kind) { if (tour && kind !== 'down' && kind !== 'up') stopTour(true); };
       var lastHint = 0;
       ctl.onZoomHint = function () {
@@ -228,11 +255,11 @@
       };
       document.addEventListener('keydown', function (e) {
         if (e.key !== 'Escape' || !document.activeElement || !ui.root.contains(document.activeElement)) return;
-        if (tour) { stopTour(false); reset(); } else if (S.sel) clearSelection();
+        if (tour) stopTour(true); else if (S.sel) clearSelection();
       });
 
       st.onResize = function () {
-        if (tour) { ui.setStickyTop(); ui.setScrolly(true, tourLength(tour)); tour.p = -1; return; }
+        if (tour) { ui.setStickyTop(); ui.setScrolly(true, tourLength()); tour.p = -1; tour.reframe = true; }
         if (!S.userZoomed && three) frameCamera(0.01, { theta: ctl.state.theta, phi: ctl.state.phi, target: ctl.state.target }); };
 
       st.onFrame = function (dt) {
@@ -248,7 +275,7 @@
           else ui.hideTip();
         }
         if (ctl.dragging) ui.hideTip();
-        var c2 = tour ? tickTour() : false;
+        var c2 = tour ? tickTour(dt) : false;
         st.animating = a || b || c2;
       };
     }
@@ -262,94 +289,167 @@
       return used;
     }
 
-    /* ---------- scroll tour: the opening showcase ----------
-       The stage sticks under the site header while the page scrolls through a tall track, and
-       the scroll position drives the car: complete -> see-through -> taken apart -> each
-       category lit in turn -> back together. Scrolling up plays it backwards. Nothing moves on
-       its own. Dragging the car, clicking a part or using any control ends the tour: the track
-       folds away (the stage stays where it is on screen) and the explorer is fully interactive. */
-    var START_KEY = ['complete', 0.3], VH_PER_UNIT = 0.45;
-    function buildTour() {
-      var steps = [
-        { w: 1, key: ['complete', 0.78], title: 'The complete car', sub: 'Keep scrolling: the car turns, opens up and comes apart.' },
-        { w: 1.3, key: ['transparent', 1.35], title: 'Look inside', sub: 'The body turns to glass: engine, gearbox, brakes and fuel lines stay solid.' },
-        { w: 1.3, key: ['exploded', 0.95], title: 'Taken apart', sub: 'Each system separates, in the order a mechanic would take it down.' }
-      ];
+    /* ---------- the tour: an automatic pass, then a scroll-driven walk inside ----------
+       1. On load the camera glides in, the body turns to glass and every category is lit once,
+          one after another, while the camera eases round the car.
+       2. Then the page scroll takes over (the stage sticks under the header inside a tall track):
+          the car comes apart, each category opens in turn and the parts inside it light up one
+          by one, then the car goes back together. The scroll is followed through a smoothed
+          progress, so the car moves at the visitor's pace but never jumps. Scrolling up plays
+          it backwards. Any deliberate action (drag, click, a category) ends the tour. */
+    var AUTO = { dwell: 0.7, firstHold: 0.3 };
+    var VH_PER_UNIT = 0.42;
+    var REST_THETA = 1.6;
+    function clamp01(x) { return Math.max(0, Math.min(1, x)); }
+    function smooth(x) { x = clamp01(x); return x * x * (3 - 2 * x); }
+    function smoother(x) { x = clamp01(x); return x * x * x * (x * (x * 6 - 15) + 10); }
+    function V3(x, y, z) { return new three.THREE.Vector3(x, y, z); }
+    function pose(mode, theta) {
+      var v = VIEW[mode];
+      return { theta: theta, phi: v.phi, dist: fitDistance(v.r), target: V3(mode === 'exploded' ? -0.05 : 0, v.ty, 0) };
+    }
+    function autoPose(i) { return pose('transparent', 0.5 + (REST_THETA - 0.5) * i / Math.max(1, cat.categories.length - 1)); }
+
+    /* scroll walk: one category after another, on a single continuous camera path */
+    function buildSteps() {
+      var steps = [{ w: 1, kind: 'open', kicker: 'Taken apart', title: 'Every system, laid out',
+        sub: 'Keep scrolling: each category opens with the parts inside it.' }];
       cat.categories.forEach(function (c, j) {
-        var n = compsOf(c.slug).length;
-        steps.push({ w: 0.6, slug: c.slug, key: ['exploded', 0.95 + 0.13 * (j + 1)], title: c.en,
-          sub: c.examples.slice(0, 3).join(' · ') + (n ? ' · ' + n + ' parts on the car' : '') });
+        var seen = {}, names = [];
+        compsOf(c.slug).forEach(function (k) { var t = cat.part(k.id).en; if (!seen[t]) { seen[t] = 1; names.push(t); } });
+        steps.push({ w: 0.8, kind: 'cat', slug: c.slug, n: j + 1, kicker: 'Inside', title: c.en, sub: c.blurb, parts: names });
       });
-      steps.push({ w: 1.4, key: ['complete', 0.78], title: 'Your turn', sub: 'Click any part, or pick a category, to find it in our catalog.' });
+      steps.push({ w: 1.1, kind: 'close', kicker: 'Back together', title: 'Your turn',
+        sub: 'Pick a category on the left, then a part, to see it up close.' });
       return steps;
     }
-    function tourLength(t) { return t.W * VH_PER_UNIT * window.innerHeight; }
-    function camOf(key) {
-      var v = VIEW[key[0]];
-      return { theta: key[1], phi: v.phi, dist: fitDistance(v.r), tx: key[0] === 'exploded' ? -0.05 : 0, ty: v.ty };
-    }
-    function clamp01(x) { return Math.max(0, Math.min(1, x)); }
-    function smooth(x) { return x * x * (3 - 2 * x); }
-    function showStep() {
-      var st = tour.steps[tour.i];
-      S.tourSlug = st.slug || null;
-      ui.tourCat(S.tourSlug);
-      refreshLook();
-      ui.tour({ n: tour.i + 1, total: tour.steps.length, title: st.title, sub: st.sub });
-    }
+    function tourLength() { return tour.W * VH_PER_UNIT * window.innerHeight; }
+
     function startTour(first) {
       if (!three) return;
       S.sel = null; S.hover = null; S.listHover = null;
       ui.setSelection(null); ui.closePanel(); ui.hideTip(); updateOffset();
       three.controls.autoRotate = false;
-      var steps = buildTour();
-      tour = { steps: steps, W: steps.reduce(function (a, s) { return a + s.w; }, 0), i: -1, p: -1 };
+      if (S.mode !== 'transparent') { S.mode = 'transparent'; ui.setMode('transparent'); }
+      three.modes.scrub(1, 0);
+      var steps = buildSteps();
+      tour = { phase: 'auto', i: -1, t: AUTO.dwell - (first ? AUTO.firstHold : 0.6), steps: steps,
+        W: steps.reduce(function (a, s) { return a + s.w; }, 0), p: 0, ps: 0, pv: 0, step: -1 };
+      var A = autoPose(0);
+      three.controls.setLimits(A.dist * 0.4, A.dist * 2.2);
+      if (first && !reduced) {
+        // opening move: the camera glides in from a low, wide view while the body turns to glass
+        three.controls.jumpTo({ theta: A.theta + 0.95, phi: 0.02, dist: A.dist * 1.55, target: V3(0, A.target.y - 0.08, 0) });
+        three.controls.animateTo(A, 1.6, 'out');
+        tour.t = AUTO.dwell - 1.1;
+      } else three.controls.animateTo(A, reduced ? 0.01 : 1.4);
+      ui.tour(null); ui.setTouring(true);
+      ui.tourProgress(0); updateOffset();
       ui.setStickyTop();
-      ui.setScrolly(true, tourLength(tour));
-      if (!first) ui.scrollToProgress(0, true);
+      ui.setScrolly(true, tourLength());
+      if (!first) window.scrollTo({ top: window.scrollY + ui.stage.getBoundingClientRect().top - (parseFloat(getComputedStyle(ui.stage).top) || 0) });
       three.stage.invalidate();
     }
-    /** called every frame while the tour is on; cheap when the scroll has not moved */
-    function tickTour() {
-      var p = ui.scrollProgress();
-      if (p === tour.p) return false;
-      tour.p = p;
-      var steps = tour.steps, n = steps.length, T = p * tour.W, i = 0, acc = 0;
+
+    /* phase 1: each category held for a moment, once */
+    function tickAuto(dt) {
+      var n = cat.categories.length;
+      tour.t += dt;
+      if (tour.t >= AUTO.dwell && tour.i < n) {
+        tour.t = 0; tour.i++;
+        if (tour.i < n) {
+          var c = cat.categories[tour.i], k = compsOf(c.slug).length;
+          S.tourSlug = c.slug; ui.tourCat(c.slug); refreshLook();
+          var P = autoPose(tour.i);
+          three.controls.setLimits(P.dist * 0.4, P.dist * 2.2);
+          three.controls.animateTo(P, reduced ? 0.01 : 0.6);
+        } else {
+          // the pass is over: rest on the whole car and invite the scroll
+          S.tourSlug = null; ui.tourCat(null); refreshLook();
+          ui.scrollCue(true);
+        }
+      }
+    }
+
+    /* phase 2: the scroll position drives everything, through a two-stage smoothing (no steps, no kinks):
+       every value below is a continuous function of the smoothed progress */
+    function tickScroll(dt) {
+      var steps = tour.steps, n = steps.length;
+      var r = reduced ? 1 : 1 - Math.exp(-dt * 5.5);
+      tour.pv += (tour.p - tour.pv) * r;                 // stage 1 follows the scroll
+      tour.ps += (tour.pv - tour.ps) * r;                // stage 2 follows stage 1: eases in and out of every scroll
+      if (Math.abs(tour.p - tour.ps) < 2e-5 && Math.abs(tour.p - tour.pv) < 2e-5) tour.ps = tour.pv = tour.p;
+      var T = tour.ps * tour.W, i = 0, acc = 0;
       while (i < n - 1 && acc + steps[i].w <= T) { acc += steps[i].w; i++; }
-      var u = clamp01((T - acc) / steps[i].w);
-      if (i !== tour.i) { tour.i = i; showStep(); }
-      // see-through and take-apart amounts follow the scroll
-      var x, e;
-      if (i === 0) { x = 0; e = 0; }
-      else if (i === 1) { x = u; e = 0; }
-      else if (i === 2) { x = 1; e = u; }
-      else if (i < n - 1) { x = 1; e = 1; }
-      else { e = 1 - clamp01(u / 0.45); x = 1 - clamp01((u - 0.35) / 0.45); }
+      var st = steps[i], u = clamp01((T - acc) / st.w);
+      var openEnd = steps[0].w / tour.W, closeStart = 1 - steps[n - 1].w / tour.W;
+
+      // see-through and take-apart
+      var e = smoother(tour.ps / openEnd) * (1 - smoother((tour.ps - closeStart) / (steps[n - 1].w / tour.W * 0.5)));
+      var x = 1 - smoother((tour.ps - closeStart - 0.3 * (1 - closeStart)) / (0.4 * (1 - closeStart)));
       three.modes.scrub(x, e);
       var m = three.modes.state.mode;
       if (m !== S.mode) { S.mode = m; ui.setMode(m); }
-      // camera: eased between this step's start and end views
-      var A = camOf(i === 0 ? START_KEY : steps[i - 1].key), B = camOf(steps[i].key);
-      var k = smooth(clamp01(i === n - 1 ? u / 0.8 : u)), L = function (a, b) { return a + (b - a) * k; };
-      three.controls.setLimits(Math.min(A.dist, B.dist) * 0.4, Math.max(A.dist, B.dist) * 1.8);
-      three.controls.follow({ theta: L(A.theta, B.theta), phi: L(A.phi, B.phi), dist: L(A.dist, B.dist),
-        target: new three.THREE.Vector3(L(A.tx, B.tx), L(A.ty, B.ty), 0) });
-      ui.tourProgress(p);
-      return false;
+
+      if (i !== tour.step) {
+        tour.step = i;
+        ui.tour({ kicker: st.kicker, n: st.n, total: st.n ? cat.categories.length : 0, title: st.title, sub: st.sub, parts: st.parts || null });
+        S.tourSlug = st.slug || null; ui.tourCat(S.tourSlug); refreshLook();
+        if (!tour.poses) updateOffset();          // the caption just appeared: frame around it
+      }
+
+      // the three anchor views measure the layout, so they are worked out once (and again on resize), never per frame
+      if (!tour.poses || tour.reframe) { tour.reframe = false; tour.poses = [pose('transparent', REST_THETA), pose('exploded', 0), pose('complete', HERO)]; }
+      // camera: one slow continuous orbit; height, distance and aim blend with the take-apart amount
+      var P0 = tour.poses[0], PE = tour.poses[1], PC = tour.poses[2];
+      var c = smoother((tour.ps - closeStart) / (1 - closeStart));               // 0 until the car goes back together
+      var orbit = REST_THETA + (0.35 - REST_THETA) * smooth(tour.ps / closeStart);
+      var theta = orbit + (HERO - orbit) * c;
+      var mix = function (a, b, k) { return a + (b - a) * k; };
+      var phi = mix(mix(P0.phi, PE.phi, e), PC.phi, c), dist = mix(mix(P0.dist, PE.dist, e), PC.dist, c);
+      var target = P0.target.clone().lerp(PE.target, e).lerp(PC.target, c);
+      three.controls.setLimits(Math.min(P0.dist, PE.dist, PC.dist) * 0.4, Math.max(P0.dist, PE.dist, PC.dist) * 1.8);
+      // entering from the automatic pass: blend over from wherever the camera is, no jump
+      if (tour.entry) {
+        tour.entry.t += dt;
+        var b = smoother(tour.entry.t / 0.9), E = tour.entry;
+        theta = mix(E.theta, theta, b); phi = mix(E.phi, phi, b); dist = mix(E.dist, dist, b); target = E.target.clone().lerp(target, b);
+        if (b >= 1) tour.entry = null;
+      }
+      three.controls.jumpTo({ theta: theta, phi: phi, dist: dist, target: target });
+      if (Math.abs(tour.ps - (tour.barP || 0)) > 0.002 || tour.ps === tour.p) { tour.barP = tour.ps; ui.tourProgress(tour.ps); }
+      return tour.ps !== tour.p || !!tour.entry;
     }
-    /** byUser: the visitor took over mid-tour, so the car stays as it is and the controls are theirs */
+    /** called every frame while the tour is on */
+    function tickTour(dt) {
+      var p = ui.scrollProgress();
+      if (tour.reframe && tour.phase === 'auto') { tour.reframe = false; three.controls.animateTo(autoPose(Math.max(0, Math.min(tour.i, cat.categories.length - 1))), 0.01); }
+      if (tour.phase === 'auto') {
+        // the visitor scrolls: the walk inside takes over from wherever the pass is
+        if (p > 0.0015) {
+          var cs = three.controls.state;
+          ui.scrollCue(false);
+          tour.phase = 'scroll'; tour.step = -1; tour.p = p; tour.ps = tour.pv = 0;
+          tour.entry = { t: 0, theta: cs.theta, phi: cs.phi, dist: cs.dist, target: cs.target.clone() };
+        }
+        else { tickAuto(dt); return true; }
+      }
+      tour.p = p;
+      return tickScroll(dt);
+    }
+    /** byUser: the visitor took over, so the car stays as it is and the controls are theirs */
     function stopTour(byUser) {
       if (!tour) return;
       tour = null;
-      S.tourSlug = null; ui.tourCat(null); ui.tour(null);
+      S.tourSlug = null; ui.tourCat(null); ui.tour(null); ui.scrollCue(false);
       ui.setScrolly(false);
-      if (three) { three.modes.set(S.mode); three.controls.autoRotate = !S.exploring && !reduced; }
-      if (byUser && S.mode !== 'complete') explore(null);
+      if (three) { three.modes.set(S.mode); updateOffset(); }
+      if (byUser) explore(null);
       refreshLook();
     }
 
     instance.select = function (slug) { selectCategory(slug, true); };
-    instance.tour = { play: function () { startTour(); }, stop: function () { stopTour(false); }, state: function () { return tour; } };
+    instance.tour = { play: function () { startTour(false); }, stop: function () { stopTour(true); }, state: function () { return tour; } };
     instance.dispose = function () { if (three) { three.controls.dispose(); three.stage.dispose(); } ui.dispose(); instance = null; WBX.explorer.current = null; };
     return instance;
   }
